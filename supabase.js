@@ -1,6 +1,6 @@
 // إعدادات الربط: ضعي المفتاح العام (sb_publishable_...) بين العلامتين
 const SB_URL = 'https://irfhpohwdxgoyxtjmvfg.supabase.co';
-const SB_KEY = 'PUT_YOUR_KEY_HERE';
+const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
 
 (() => {
   const NAMES = ['Aswir amezwaru','Aswir wis sin','Aswir wis kraḍ','Aswir wis ukuẓ'];
