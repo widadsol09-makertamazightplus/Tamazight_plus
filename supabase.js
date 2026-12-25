@@ -3,109 +3,123 @@ const SB_URL = 'https://irfhpohwdxgoyxtjmvfg.supabase.co';
 const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
 
 (() => {
-  const NAMES = ['Aswir amezwaru','Aswir wis sin','Aswir wis kraḍ','Aswir wis ukuẓ'];
+  if (!window.supabase) return;
+  const sb = window.supabase.createClient(SB_URL, SB_KEY);
   const BUCKET = 'lessons-files';
-  const ok = window.supabase && !SB_KEY.startsWith('PUT_');
-  const sb = ok ? window.supabase.createClient(SB_URL, SB_KEY) : null;
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  const lv = v => +v || NAMES.indexOf(v) + 1;
-  const yt = u => (String(u).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/) || [])[1];
-  const web = u => /^https:\/\//.test(u || '') ? esc(u) : '';
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+  const localSave = save, localAdmin = V.admin;
+  let session = null, ready = false, timer = null, busy = false, again = false;
 
-  function card(x) {
-    const id = yt(x.video_url), f = web(x.file_url);
-    let m = '';
-    if (id) m = `<iframe style="width:100%;aspect-ratio:16/9;border:0" src="https://www.youtube-nocookie.com/embed/${id}" allowfullscreen loading="lazy"></iframe>`;
-    if (f) m += /^image\//.test(x.file_type) ? `<img src="${f}" alt="" style="max-width:100%">`
-      : `<p><a class="btn" href="${f}" target="_blank" rel="noopener">فتح الملف</a></p>`;
-    return `<div class="card"><h3>${esc(x.title)}</h3>${m}</div>`;
-  }
-
-  async function students(box, n) {
-    const { data, error } = await sb.from('lessons').select('*').eq('is_published', true).order('created_at');
-    if (error) { box.innerHTML = '<p>تعذّر تحميل الدروس الجديدة. أعيدوا المحاولة لاحقًا.</p>'; return; }
-    const list = data.filter(x => lv(x.level) === n);
-    box.innerHTML = list.length ? '<h2>دروس الأستاذة الجديدة</h2>' + list.map(card).join('') : '';
-  }
-
-  async function teacher(box) {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) {
-      box.innerHTML = `<div class="card"><h3>دخول الأستاذة (النشر للجميع)</h3>
-        <input id="sbE" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
-        <input id="sbP" type="password" placeholder="كلمة المرور" autocomplete="current-password">
-        <button class="btn" id="sbIn">دخول</button><p id="sbM"></p></div>`;
-      box.querySelector('#sbIn').onclick = async () => {
-        const { error } = await sb.auth.signInWithPassword({ email: box.querySelector('#sbE').value.trim(), password: box.querySelector('#sbP').value });
-        if (error) box.querySelector('#sbM').textContent = 'فشل الدخول: ' + error.message; else teacher(box);
-      };
-      return;
+  function say(text) {
+    let el = document.getElementById('sbS');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'sbS';
+      el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9999;padding:8px;border-radius:10px;background:#142543;color:#fff;text-align:center';
+      document.body.appendChild(el);
     }
-    const { data, error } = await sb.from('lessons').select('*').order('created_at', { ascending: false });
-    box.innerHTML = `<div class="card"><h3>إضافة درس للجميع</h3>
-      <input id="sbT" placeholder="عنوان الدرس">
-      <select id="sbL">${NAMES.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('')}</select>
-      <p>ملف PDF أو صورة</p><input id="sbF" type="file" accept="application/pdf,image/*">
-      <input id="sbV" type="url" placeholder="أو رابط يوتيوب">
-      <button class="btn" id="sbAdd">نشر</button> <button class="btn o" id="sbOut">خروج</button>
-      <p id="sbM">${error ? esc(error.message) : ''}</p></div>
-      ${(data || []).map(x => `<div class="card"><b>${esc(x.title)}</b> · ${NAMES[lv(x.level) - 1] || ''} · ${x.is_published ? 'منشور' : 'مخفي'}<br>
-        <button class="btn o" data-a="name" data-i="${esc(x.id)}">تعديل العنوان</button>
-        <button class="btn o" data-a="pub" data-i="${esc(x.id)}">${x.is_published ? 'إخفاء' : 'نشر'}</button>
-        <button class="btn o" data-a="del" data-i="${esc(x.id)}">حذف</button></div>`).join('')}`;
-    const $q = s => box.querySelector(s), say = t => $q('#sbM').textContent = t;
-    $q('#sbOut').onclick = async () => { await sb.auth.signOut(); teacher(box); };
-    $q('#sbAdd').onclick = async e => {
-      const title = $q('#sbT').value.trim(), file = $q('#sbF').files[0], video = $q('#sbV').value.trim();
-      if (!title) return say('اكتبي عنوان الدرس');
-      if (!file && !video) return say('اختاري ملفًا أو ألصقي رابطًا');
-      if (video && !yt(video)) return say('رابط يوتيوب غير صحيح');
-      if (file && file.size > 50 * 1024 * 1024) return say('الملف أكبر من 50 ميغابايت');
-      e.target.disabled = true; say('جارٍ النشر...');
-      const row = { title, level: +$q('#sbL').value, video_url: video || null, file_url: null, file_type: null, media_kind: 'youtube', is_published: true };
-      let path;
-      if (file) {
-        path = Date.now() + '.' + (file.name.split('.').pop() || 'bin').replace(/\W/g, '');
-        const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type });
-        if (up.error) { e.target.disabled = false; return say('فشل رفع الملف: ' + up.error.message); }
-        row.file_url = sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-        row.file_type = file.type;
-        row.media_kind = file.type === 'application/pdf' ? 'pdf' : 'image';
-      }
-      const ins = await sb.from('lessons').insert(row);
-      if (ins.error) {
-        if (path) await sb.storage.from(BUCKET).remove([path]);
-        e.target.disabled = false; return say('فشل الحفظ: ' + ins.error.message);
-      }
-      teacher(box);
-    };
-    box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-      const x = data.find(r => String(r.id) === b.dataset.i), t = sb.from('lessons');
-      let res;
-      if (b.dataset.a === 'name') {
-        const n = prompt('العنوان الجديد', x.title); if (!n) return;
-        res = await t.update({ title: n }).eq('id', x.id).select();
-      } else if (b.dataset.a === 'pub') res = await t.update({ is_published: !x.is_published }).eq('id', x.id).select();
-      else {
-        if (!confirm('حذف الدرس نهائيًا؟')) return;
-        res = await t.delete().eq('id', x.id).select();
-        if (!res.error && res.data.length && x.file_url) await sb.storage.from(BUCKET).remove([x.file_url.split('/').pop()]);
-      }
-      if (res.error || !res.data.length) return say('لم يتم التغيير: ' + (res.error?.message || 'لا توجد صلاحية'));
-      teacher(box);
-    });
+    el.textContent = text; el.hidden = !text;
+    clearTimeout(say.t);
+    if (text.startsWith('✅')) say.t = setTimeout(() => el.hidden = true, 3000);
   }
 
-  function extra() {
-    const r = (location.hash || '#home').slice(1), m = r.match(/^level([1-4])$/);
-    if (!m && r !== 'admin') return;
-    const box = document.createElement('div');
-    document.getElementById('app').prepend(box);
-    if (!ok) { if (r === 'admin') box.innerHTML = '<p>الربط بقاعدة البيانات غير مفعّل بعد.</p>'; return; }
-    m ? students(box, +m[1]) : teacher(box);
+  // ملفات الدروس المنشورة تُفتح من الرابط العام
+  const links = () => (db.lessons || []).forEach(l => (l.files || []).forEach(f => { if (f.u) FU.set(f.k, f.u); }));
+
+  async function publish() {
+    if (busy) { again = true; return; }
+    busy = true; say('⏳ جارٍ النشر للجميع… لا تغلقي الصفحة');
+    try {
+      let missing = 0;
+      for (const l of db.lessons || []) for (const f of l.files || []) {
+        if (f.u) continue;
+        const blob = await fOp('readonly', o => o.get(f.k));
+        if (!blob) { missing++; continue; }
+        const path = String(f.k).replace(/[^\w-]/g, '') + '.' + (String(f.n).split('.').pop() || 'bin').replace(/\W/g, '');
+        const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: f.t || 'application/octet-stream' });
+        if (up.error && !/exist|duplicate/i.test(up.error.message)) throw up.error;
+        f.u = sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+      }
+      localSave(); links();
+      const data = JSON.parse(JSON.stringify(db)); delete data.pw;
+      const res = await sb.from('site_data').insert({ data }).select('id').single();
+      if (res.error) throw res.error;
+      ls('tz_ver', res.data.id); if (!again) ls('tz_dirty', '');
+      say(missing ? '⚠️ نُشر المحتوى، لكن ' + missing + ' ملف غير موجود على هذا الجهاز' : '✅ تم النشر للجميع');
+    } catch (e) {
+      say('❌ لم يُنشر: ' + e.message);
+    }
+    busy = false;
+    if (again) { again = false; publish(); }
   }
 
-  const base = render;
-  render = function () { base.apply(this, arguments); extra(); };
-  extra();
+  save = function () {
+    localSave();
+    if (!session || !ready) return;
+    ls('tz_dirty', '1'); clearTimeout(timer); timer = setTimeout(publish, 1500);
+  };
+
+  // أذان مخصّص للجميع
+  const localPut = pPut, localGet = pGet;
+  pGet = async function () { return db.adhan || localGet(); };
+  pPut = async function (v) {
+    await localPut(v);
+    if (!session || !ready) return;
+    if (!v) { delete db.adhan; save(); return; }
+    say('⏳ جارٍ رفع الأذان…');
+    const blob = await (await fetch(v)).blob();
+    const path = 'adhan-' + Date.now() + '.mp3';
+    const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'audio/mpeg' });
+    if (up.error) return say('❌ لم يُنشر الأذان: ' + up.error.message);
+    db.adhan = sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    save();
+  };
+
+  async function restore() {
+    if (!confirm('استرجاع النسخة التي قبل آخر تعديل؟')) return;
+    const { data, error } = await sb.from('site_data').select('data').order('id', { ascending: false }).range(1, 1);
+    if (error || !data.length) return say('لا توجد نسخة سابقة');
+    db = { ...data[0].data, pw: db.pw }; links(); save(); render();
+  }
+
+  V.admin = function () {
+    if (!session) return `<h2>لوحة المعلم</h2><div class="card"><p>دخول الأستاذة</p>
+      <input id="sbE" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+      <input id="sbP" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+      <p><button class="btn" id="sbIn">دخول</button></p></div>`;
+    if (!ready) return '<h2>لوحة المعلم</h2><div class="card"><p>جارٍ الاتصال بقاعدة البيانات… إن طال الانتظار فحدّثي الصفحة.</p></div>';
+    authed = true;
+    return `<p><button class="btn o" id="sbOut">تسجيل الخروج</button> <button class="btn o" id="sbBack">استرجاع النسخة السابقة</button></p>` + localAdmin.apply(this, arguments);
+  };
+
+  document.addEventListener('click', async e => {
+    const id = e.target.id;
+    if (id === 'sbIn') {
+      const res = await sb.auth.signInWithPassword({ email: document.getElementById('sbE').value.trim(), password: document.getElementById('sbP').value });
+      if (res.error) return say('فشل الدخول: ' + res.error.message);
+      session = res.data.session; say(''); await pull(); render();
+    } else if (id === 'sbOut') {
+      await sb.auth.signOut(); session = null; authed = false; render();
+    } else if (id === 'sbBack') restore();
+  });
+
+  async function pull() {
+    const last = await sb.from('site_data').select('id').order('id', { ascending: false }).limit(1);
+    if (last.error) { say(session || location.hash === '#admin' ? '❌ قاعدة البيانات: ' + last.error.message : ''); return; }
+    if (session && ls('tz_dirty')) { ready = true; publish(); return; }
+    if (!last.data.length) { ready = true; if (session) publish(); return; }
+    const ver = String(last.data[0].id);
+    if (ls('tz_ver') !== ver || !ls(KEY)) {
+      const row = await sb.from('site_data').select('data').eq('id', ver).single();
+      if (row.error) return say('تعذّر تحميل آخر المحتوى، حدّثوا الصفحة');
+      db = { ...row.data.data, pw: db.pw }; localSave(); ls('tz_ver', ver);
+    }
+    links(); ready = true;
+  }
+
+  (async () => {
+    session = (await sb.auth.getSession()).data.session;
+    await pull();
+    render();
+  })();
+  render();
 })();
