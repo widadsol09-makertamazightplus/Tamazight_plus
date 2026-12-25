@@ -74,6 +74,35 @@ const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
     save();
   };
 
+  // التسجيل عبر واتساب
+  const attr = v => String(v || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const baseNav = nav;
+  nav = function (r) {
+    baseNav(r);
+    document.getElementById('nav').insertAdjacentHTML('beforeend', `<a href="#register" class="${r === 'register' ? 'on' : ''}">التسجيل</a>`);
+  };
+  V.register = () => `<h2>📝 التسجيل لدراسة الأمازيغية</h2><div class="card">
+    <p><input id="rgF" placeholder="اللقب"></p><p><input id="rgN" placeholder="الاسم"></p>
+    <p><input id="rgC" placeholder="القسم (مثال: 1 متوسط 3)"></p>
+    <p><button class="btn g" id="rgGo">إرسال عبر واتساب</button></p><p id="rgM"></p></div>`;
+  const waCard = () => `<div class="card"><h3>رقم واتساب للتسجيل</h3>
+    <input id="waN" type="tel" dir="ltr" value="${attr(db.wa)}" placeholder="06XXXXXXXX">
+    <p><button class="btn" id="waSave">حفظ الرقم</button></p><p>يظهر هذا الرقم لمن يضغط على إرسال.</p></div>`;
+  document.addEventListener('click', e => {
+    const val = id => document.getElementById(id).value.trim();
+    if (e.target.id === 'rgGo') {
+      const f = val('rgF'), n = val('rgN'), c = val('rgC'), out = document.getElementById('rgM');
+      if (!f || !n || !c) { out.textContent = 'املأ اللقب والاسم والقسم'; return; }
+      if (!db.wa) { out.textContent = 'التسجيل غير متاح حاليًا'; return; }
+      location.href = 'https://wa.me/' + db.wa + '?text=' + encodeURIComponent(`طلب تسجيل لدراسة الأمازيغية\nاللقب: ${f}\nالاسم: ${n}\nالقسم: ${c}`);
+    } else if (e.target.id === 'waSave') {
+      let num = val('waN').replace(/\D/g, '').replace(/^00/, '');
+      if (/^0[567]\d{8}$/.test(num)) num = '213' + num.slice(1);
+      if (!/^\d{10,15}$/.test(num)) return say('❌ رقم غير صحيح');
+      db.wa = num; document.getElementById('waN').value = num; save();
+    }
+  });
+
   async function restore() {
     if (!confirm('استرجاع النسخة التي قبل آخر تعديل؟')) return;
     const { data, error } = await sb.from('site_data').select('data').order('id', { ascending: false }).range(1, 1);
@@ -88,7 +117,7 @@ const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
       <p><button class="btn" id="sbIn">دخول</button></p></div>`;
     if (!ready) return '<h2>لوحة المعلم</h2><div class="card"><p>جارٍ الاتصال بقاعدة البيانات… إن طال الانتظار فحدّثي الصفحة.</p></div>';
     authed = true;
-    return `<p><button class="btn o" id="sbOut">تسجيل الخروج</button> <button class="btn o" id="sbBack">استرجاع النسخة السابقة</button></p>` + localAdmin.apply(this, arguments);
+    return `<p><button class="btn o" id="sbOut">تسجيل الخروج</button> <button class="btn o" id="sbBack">استرجاع النسخة السابقة</button></p>` + waCard() + localAdmin.apply(this, arguments);
   };
 
   document.addEventListener('click', async e => {
