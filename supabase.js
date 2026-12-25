@@ -82,8 +82,9 @@ const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
     document.getElementById('nav').insertAdjacentHTML('beforeend', `<a href="#register" class="${r === 'register' ? 'on' : ''}">التسجيل</a>`);
   };
   V.register = () => `<h2>📝 التسجيل لدراسة الأمازيغية</h2><div class="card">
-    <p><input id="rgF" placeholder="اللقب"></p><p><input id="rgN" placeholder="الاسم"></p>
+    <p><input id="rgN" placeholder="الاسم"></p><p><input id="rgF" placeholder="اللقب"></p>
     <p><input id="rgC" placeholder="القسم (مثال: 1 متوسط 3)"></p>
+    <p><input id="rgT" type="tel" dir="ltr" placeholder="رقم هاتف الولي"></p>
     <p><button class="btn g" id="rgGo">إرسال عبر واتساب</button></p><p id="rgM"></p></div>`;
   const waCard = () => `<div class="card"><h3>رقم واتساب للتسجيل</h3>
     <input id="waN" type="tel" dir="ltr" value="${attr(db.wa)}" placeholder="06XXXXXXXX">
@@ -91,10 +92,11 @@ const SB_KEY = 'sb_publishable_zo6TlW9LLmScAeJbhkHRGg_wAnQoHuq';
   document.addEventListener('click', e => {
     const val = id => document.getElementById(id).value.trim();
     if (e.target.id === 'rgGo') {
-      const f = val('rgF'), n = val('rgN'), c = val('rgC'), out = document.getElementById('rgM');
-      if (!f || !n || !c) { out.textContent = 'املأ اللقب والاسم والقسم'; return; }
+      const f = val('rgF'), n = val('rgN'), c = val('rgC'), t = val('rgT').replace(/[\s.-]/g, ''), out = document.getElementById('rgM');
+      if (!f || !n || !c || !t) { out.textContent = 'املأ كل الخانات'; return; }
+      if (!/^(0[5-7]\d{8}|(\+|00)\d{10,15})$/.test(t)) { out.textContent = 'رقم هاتف الولي غير صحيح (مثال: 0661234567)'; return; }
       if (!db.wa) { out.textContent = 'التسجيل غير متاح حاليًا'; return; }
-      location.href = 'https://wa.me/' + db.wa + '?text=' + encodeURIComponent(`طلب تسجيل لدراسة الأمازيغية\nاللقب: ${f}\nالاسم: ${n}\nالقسم: ${c}`);
+      location.href = 'https://wa.me/' + db.wa + '?text=' + encodeURIComponent(`طلب تسجيل لدراسة الأمازيغية\nالاسم: ${n}\nاللقب: ${f}\nالقسم: ${c}\nهاتف الولي: ${t}`);
     } else if (e.target.id === 'waSave') {
       let num = val('waN').replace(/\D/g, '').replace(/^00/, '');
       if (/^0[567]\d{8}$/.test(num)) num = '213' + num.slice(1);
